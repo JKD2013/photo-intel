@@ -1,27 +1,34 @@
 // Drives the real app in Chromium at desktop and phone size.
+//   node test/e2e.mjs            the server version
+//   node test/e2e.mjs static     the browser-only build in dist/
+//   node test/e2e.mjs https://…  a published browser-only copy
 // Needs Playwright available to Node. Screenshots go to test/output.
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { ROOT, exiftool, sample, startApp } from './helpers.js';
+import { ROOT, exiftool, sample, serveStatic, startApp } from './helpers.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const out = path.join(ROOT, 'test/output');
 mkdirSync(out, { recursive: true });
 const file = (name, buffer, mimeType = 'image/jpeg') => ({ name, buffer, mimeType });
 const tagged = readFileSync(path.join(ROOT, 'test/tagged.jpg'));
-const app = await startApp({ MAX_UPLOAD_MB: '5' });
+const target = process.argv[2] ?? 'server';
+const isStatic = target !== 'server';
+const app = target.startsWith('https:') ? { base: target, leftovers: () => [], stop() {} } : isStatic ? await serveStatic() : await startApp({ MAX_UPLOAD_MB: '5' });
+const origin = new URL(app.base).origin;
 const browser = await chromium.launch();
 
 async function run(name, contextOptions) {
   const ctx = await browser.newContext({ acceptDownloads: true, ...contextOptions });
   const page = await ctx.newPage();
-  const problems = []; const outside = [];
+  const problems = []; const outside = []; let posted = 0;
+  page.on('request', (r) => { if (r.method() !== 'GET') posted += 1; });
   page.on('console', (m) => { if (m.type() === 'error' && !/tile\.openstreetmap|status of 4\d\d|ERR_FILE_NOT_FOUND/.test(m.text() + m.location().url)) problems.push(m.text()); });
   page.on('pageerror', (e) => problems.push(String(e)));
-  page.on('request', (r) => { if (/^https?:/.test(r.url()) && !r.url().startsWith(app.base)) outside.push({ url: r.url(), method: r.method(), body: r.postData(), headers: r.headers() }); });
-  const shot = (s, fullPage = true) => page.screenshot({ path: path.join(out, `${name}-${s}.png`), fullPage });
+  page.on('request', (r) => { if (/^https?:/.test(r.url()) && !r.url().startsWith(origin)) outside.push({ url: r.url(), method: r.method(), body: r.postData(), headers: r.headers() }); });
+  const shot = (s, fullPage = true) => page.screenshot({ path: path.join(out, `${isStatic ? 'static-' : ''}${name}-${s}.png`), fullPage });
   const fits = async (s) => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), contextOptions.viewport.width, `${name} ${s}: page scrolls sideways`);
   const choose = (f) => page.locator('#file').setInputFiles(f);
   const save = async (label) => { const [d] = await Promise.all([page.waitForEvent('download'), page.locator('#download').click()]); return { name: d.suggestedFilename(), bytes: readFileSync(await d.path()) }; };
@@ -32,6 +39,11 @@ async function run(name, contextOptions) {
   assert.ok(!(await page.locator('#results').isVisible()));
   assert.equal(await page.locator('.row').count(), 0, 'no example metadata before a photo is chosen');
   await fits('start'); await shot('1-start');
+  if (isStatic) {
+    // Cancelling while ExifTool is still loading must leave a page that works.
+    await choose(file('first.jpg', tagged)); await page.locator('#cancel').click();
+    assert.ok(await page.locator('#start').isVisible());
+  }
 
   // refusals
   await choose(file('notes.jpg', Buffer.from('this is not a photo, just text')));
@@ -39,8 +51,8 @@ async function run(name, contextOptions) {
   await choose(file('broken.jpg', Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(5000, 1)])));
   await page.getByText('This photo could not be read').first().waitFor();
   await fits('error'); await shot('2-malformed');
-  let posted = 0; page.on('request', (r) => { if (r.method() === 'POST') posted += 1; });
-  await choose(file('huge.jpg', Buffer.concat([tagged, Buffer.alloc(6 * 1024 * 1024)])));
+  posted = 0;
+  await choose(file('huge.jpg', Buffer.concat([tagged, Buffer.alloc((isStatic ? 31 : 6) * 1024 * 1024)])));
   await page.getByText('That photo is too large').first().waitFor();
   assert.equal(posted, 0, 'oversized file is never uploaded');
   await page.evaluate(() => { const dt = new DataTransfer(); dt.setData('text/uri-list', 'https://example.com/a.jpg'); dispatchEvent(new DragEvent('drop', { dataTransfer: dt, cancelable: true })); });
@@ -134,7 +146,8 @@ async function run(name, contextOptions) {
   assert.deepEqual(app.leftovers(), []);
   await shot('10-cleared', false);
   assert.deepEqual(problems, []);
-  step('Clear results emptied the page; server work folder empty');
+  if (isStatic) { assert.equal(posted, 0, 'the photo was never sent anywhere'); step('no request ever carried data'); }
+  step(`Clear results emptied the page${isStatic ? '' : '; server work folder empty'}`);
   await ctx.close();
 }
 

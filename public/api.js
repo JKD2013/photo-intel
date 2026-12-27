@@ -1,5 +1,16 @@
 // Talks to the server using the envelope described in shared/frame.js.
 // The filename is deliberately never sent.
+// static/api.js has the same exports and does the work inside the browser instead.
+export const words = {
+  done: 'Done. Server copy deleted.',
+  exported: 'Copy ready. Server files deleted.',
+  cleared: 'Cleared. Nothing left here or on the server.',
+  refused: 'It was not uploaded.',
+};
+export const loadConfig = () => fetch('./api/config').then((r) => r.json());
+export const warmUp = () => {};
+export const release = () => {};
+
 export class ApiError extends Error {
   constructor(body) { super(body.message); Object.assign(this, body); }
 }
@@ -11,7 +22,7 @@ export async function send(path, instructions, file, signal) {
 
   let res; let buf;
   try {
-    res = await fetch(path, {
+    res = await fetch(`./api/${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/vnd.photo-intel' },
       body: new Blob([len.buffer, head, file]),

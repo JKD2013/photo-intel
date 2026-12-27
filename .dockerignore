@@ -3,3 +3,4 @@ vendor
 .run
 .git
 test/output
+dist

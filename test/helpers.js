@@ -51,3 +51,18 @@ export function exiftool(bytes, ...args) {
     return execFileSync('perl', [path.join(ROOT, 'vendor/exiftool/exiftool'), '-config', '', ...args, path.join(dir, 'f')], { encoding: 'utf8' });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
+
+/** Serves dist/ below /photo-intel/, the way GitHub Pages does. */
+export async function serveStatic() {
+  const { createServer } = await import('node:http');
+  const types = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2', txt: 'text/plain' };
+  const server = createServer((req, res) => {
+    const rel = new URL(req.url, 'http://x').pathname.replace(/^\/photo-intel\//, '') || 'index.html';
+    const file = path.join(ROOT, 'dist', rel);
+    if (!req.url.startsWith('/photo-intel/') || !file.startsWith(path.join(ROOT, 'dist')) || !existsSync(file)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': types[rel.split('.').pop()] ?? 'application/octet-stream' });
+    return res.end(readFileSync(file));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { base: `http://127.0.0.1:${server.address().port}/photo-intel/`, leftovers: () => [], stop: () => server.close() };
+}

@@ -2,19 +2,25 @@
   "name": "photo-intel",
   "version": "1.0.0",
   "private": true,
-  "description": "Read, edit and strip photo metadata with a pinned, sandboxed ExifTool.",
+  "description": "Read, edit and strip photo metadata with a pinned, sandboxed ExifTool, on a server or entirely in the browser.",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "setup": "node scripts/fetch-exiftool.mjs && node scripts/build-tagdb.mjs",
+    "build:static": "node scripts/build-static.mjs",
     "start": "node scripts/start.mjs",
     "worker": "node worker/index.js",
     "web": "node web/server.js",
-    "test": "node --test \"test/*.test.js\"",
-    "test:e2e": "node test/e2e.mjs"
+    "test": "npm run -s build:static && node --test \"test/*.test.js\"",
+    "test:e2e": "node test/e2e.mjs && node test/e2e.mjs static"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "6.0.1",
     "leaflet": "1.9.4"
+  },
+  "devDependencies": {
+    "@6over3/zeroperl-ts": "1.0.10"
   }
 }

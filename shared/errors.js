@@ -20,7 +20,7 @@ export const errors = {
     'This file starts like a photo, but ExifTool could not read its structure. It may be damaged or only partly downloaded.'),
   empty: () => new UserError(400, 'empty', 'That file is empty.'),
   badRequest: (message = 'The request was not in the expected format.') => new UserError(400, 'bad_request', message),
-  timeout: () => new UserError(422, 'timeout', 'This photo took too long to process, so it was stopped. Its temporary files were deleted.'),
+  timeout: () => new UserError(422, 'timeout', 'This photo took too long to process, so it was stopped.'),
   tooMuch: () => new UserError(422, 'output_limit', 'This photo holds more metadata than the app will process.'),
   busy: () => new UserError(503, 'busy', 'All workers are busy. Try again in a few seconds.'),
 };

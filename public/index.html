@@ -7,11 +7,11 @@
 <meta name="description" content="See the camera, settings, dates and location stored inside a photo. Edit any of it, or export a clean copy.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#050806">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/fonts/plex-latin-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/vendor/leaflet.css">
-<link rel="stylesheet" href="/styles.css">
-<script type="module" src="/app.js"></script>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="preload" href="./fonts/plex-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./vendor/leaflet.css">
+<link rel="stylesheet" href="./styles.css">
+<script type="module" src="./app.js"></script>
 </head>
 <body>
 <header class="top">
@@ -31,6 +31,7 @@
       <p class="quiet">JPEG, PNG, WebP, HEIC, AVIF or TIFF, up to <span id="max-size">30 MB</span>. From your device only: links are never fetched.</p>
     </div>
     <div id="problem" class="problem" role="alert" hidden></div>
+    <!-- handling -->
     <div class="handling">
       <h2>What happens to your photo</h2>
       <ol>
@@ -39,6 +40,7 @@
         <li>It never gets a link, and nobody else can open it. Your own file is never changed.</li>
       </ol>
     </div>
+    <!-- /handling -->
   </section>
 
   <section id="working" class="working" hidden aria-labelledby="working-title">

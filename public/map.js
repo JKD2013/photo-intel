@@ -1,7 +1,7 @@
 // Shows a point on a map. This module only ever receives two numbers: it has no
 // access to the photo, its name or any other metadata.
 export async function drawMap(el, { lat, lon }, tiles, onTilesFailed) {
-  const L = await import('/vendor/leaflet.js');
+  const L = await import('./vendor/leaflet.js');
   if (!el.isConnected) return null;
   const map = L.map(el, { center: [lat, lon], zoom: 13, scrollWheelZoom: false, fadeAnimation: false, zoomAnimation: !matchMedia('(prefers-reduced-motion: reduce)').matches });
   let loaded = 0; let failed = 0;

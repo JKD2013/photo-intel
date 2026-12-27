@@ -1,11 +1,6 @@
 // Knowledge about tags: which section a tag belongs in, which can be edited,
 // and which are part of the image itself rather than information about it.
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { EXIFTOOL, ROOT } from '../shared/config.js';
-
-const db = JSON.parse(readFileSync(path.join(ROOT, 'vendor', 'tagdb.json'), 'utf8'));
-if (db.version !== EXIFTOOL.version) throw new Error('Tag database is out of date. Run: npm run setup');
+import db from './tagdb.js';
 
 const EDITABLE_FAMILIES = new Set(['EXIF', 'XMP', 'IPTC', 'MakerNotes', 'PNG', 'Photoshop', 'JFIF']);
 

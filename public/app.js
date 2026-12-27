@@ -1,6 +1,6 @@
-import { $, h, size, count } from '/dom.js';
-import { send } from '/api.js';
-import { drawMap } from '/map.js';
+import { $, h, size, count } from './dom.js';
+import { loadConfig, release, send, warmUp, words } from './api.js';
+import { drawMap } from './map.js';
 
 const SECTIONS = {
   device: ['Device and lens', 'No camera or lens details in this file.'],
@@ -37,7 +37,7 @@ const TITLES = { too_large: 'That photo is too large', unsupported: 'Unsupported
 async function open(file) {
   reset();
   if (file.size === 0) return problem(TITLES.empty, 'That file has nothing in it. Choose another photo.');
-  if (file.size > config.limits.uploadBytes) return problem(TITLES.too_large, `It is ${size(file.size)}. The limit is ${size(config.limits.uploadBytes)}. It was not uploaded.`);
+  if (file.size > config.limits.uploadBytes) return problem(TITLES.too_large, `It is ${size(file.size)}. The limit is ${size(config.limits.uploadBytes)}. ${words.refused}`);
 
   state.file = file;
   $('#working-name').textContent = file.name;
@@ -47,13 +47,13 @@ async function open(file) {
   const mine = new AbortController();
   inflight = mine;
   try {
-    const { json } = await send('/api/read', {}, file, mine.signal);
+    const { json } = await send('read', {}, file, mine.signal, (text) => { if (inflight === mine) $('#working-name').textContent = text ?? file.name; });
     if (inflight !== mine) return;
     state.data = json;
     render();
     show('results');
     $('#file-name').focus();
-    say(json.cleanup?.tempFilesDeleted ? 'Done. Server copy deleted.' : 'Done');
+    say(json.cleanup?.tempFilesDeleted ? words.done : 'Done');
   } catch (err) {
     if (mine.signal.aborted) return;
     reset();
@@ -68,6 +68,7 @@ async function open(file) {
 function reset() {
   inflight?.abort();
   inflight = null;
+  release();
   state.map?.remove();
   for (const url of [state.previewUrl, state.downloadUrl]) if (url) URL.revokeObjectURL(url);
   state = blank();
@@ -82,7 +83,7 @@ function reset() {
 
 function clearResults() {
   reset();
-  say('Cleared. Nothing left here or on the server.');
+  say(words.cleared);
   scrollTo(0, 0);
   $('#start-title').focus();
 }
@@ -336,11 +337,11 @@ async function exportCopy(instructions, button) {
   button.textContent = 'Working…';
   say('Writing the copy and checking it');
   try {
-    const { json, bytes } = await send('/api/export', instructions, file, mine.signal);
+    const { json, bytes } = await send('export', instructions, file, mine.signal);
     if (inflight !== mine) return;
     if (instructions.mode === 'edit') setEditing(false);
     report(json, bytes, file.name);
-    say('Copy ready. Server files deleted.');
+    say(words.exported);
   } catch (err) {
     if (mine.signal.aborted) return;
     if (err.fields?.length) {
@@ -451,8 +452,9 @@ $('#clean-dialog').addEventListener('close', () => {
   exportCopy({ mode: 'clean', keepOrientation: $('#keep-orientation').checked, keepColorProfile: $('#keep-color').checked }, $('#clean'));
 });
 
+$('#file').addEventListener('click', warmUp);
 let depth = 0;
-addEventListener('dragenter', (e) => { e.preventDefault(); depth += 1; document.body.classList.add('dragging'); });
+addEventListener('dragenter', (e) => { e.preventDefault(); depth += 1; warmUp(); document.body.classList.add('dragging'); });
 addEventListener('dragleave', () => { depth -= 1; if (depth <= 0) { depth = 0; document.body.classList.remove('dragging'); } });
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => {
@@ -469,7 +471,7 @@ addEventListener('drop', (e) => {
 // Leaving the page also drops everything, including the browser's back/forward copy.
 addEventListener('pagehide', () => { if (state.file) reset(); });
 
-fetch('/api/config').then((r) => r.json()).then((c) => {
+loadConfig().then((c) => {
   config = c;
   $('#max-size').textContent = `${Math.round(c.limits.uploadBytes / 1024 / 1024)} MB`;
   $('.tool-name').textContent = `ExifTool ${c.tool.version}`;

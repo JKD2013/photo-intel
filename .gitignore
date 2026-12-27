@@ -2,3 +2,4 @@ node_modules/
 vendor/
 .run/
 test/output/
+dist/

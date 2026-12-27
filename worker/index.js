@@ -1,90 +1,18 @@
 // The isolated worker. Listens only on a unix socket; has no TCP port.
-import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, rmSync } from 'node:fs';
-import { readFile, readdir } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { EXIFTOOL, LIMITS, MAX_BODY, SOCKET_PATH } from '../shared/config.js';
 import { UserError, errors } from '../shared/errors.js';
 import { decodeFrame, encodeFrame } from '../shared/frame.js';
-import { diffRows, orientationOf, planEdits, stripArgs, verifyEdits } from './edit.js';
 import { WORK_ROOT, prepareWorkRoot, sweep, withJob } from './jobs.js';
-import { coordinates, messages, readPhoto } from './read.js';
-import { initSandbox, runExifTool } from './sandbox.js';
+import { exportJob, readJob } from './pipeline.js';
+import { initSandbox } from './sandbox.js';
 import { sniff } from './sniff.js';
 import { ADDABLE } from './tags.js';
 
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 const tool = { name: 'ExifTool', version: EXIFTOOL.version };
-
-function publicView({ rows, warnings, info }) {
-  const sections = { device: [], capture: [], timestamps: [], location: [], other: [] };
-  for (const { g0, g1, g2, section, structural, ...row } of rows) sections[section].push(row);
-  return {
-    file: { type: info.FileType, extension: info.FileTypeExtension, mime: info.MIMEType, width: info.width, height: info.height },
-    gps: coordinates(rows),
-    sections,
-    warnings,
-    truncated: Boolean(info.truncated),
-    clean: { orientation: orientationOf(rows) !== 1, colorProfile: rows.some((r) => r.g0 === 'ICC_Profile') },
-  };
-}
-
-async function handleRead(photo, ext, signal) {
-  return withJob(photo, ext, async (dir) => ({ json: publicView(await readPhoto(dir, `in/photo.${ext}`, signal)) }));
-}
-
-async function handleExport(photo, ext, req, signal) {
-  if (req.mode !== 'edit' && req.mode !== 'clean') throw errors.badRequest();
-  return withJob(photo, ext, async (dir) => {
-    const source = `in/photo.${ext}`;
-    const target = `out/photo.${ext}`;
-    const before = await readPhoto(dir, source, signal);
-
-    let args; let checks = [];
-    if (req.mode === 'edit') ({ args, checks } = planEdits(req.edits, before.rows));
-    else {
-      const orientation = orientationOf(before.rows);
-      args = stripArgs({ keepOrientation: req.keepOrientation === true && orientation !== 1 ? orientation : 0, keepColorProfile: req.keepColorProfile === true }, before.rows);
-    }
-
-    // -o writes a new file. The source is mounted read-only.
-    const run = await runExifTool(dir, (d) => [...args, '-o', `${d}/${target}`, '--', `${d}/${source}`], { timeoutMs: LIMITS.writeTimeoutMs, signal });
-    const notes = messages(run.stderr);
-    const bytes = await readFile(path.join(dir, target)).catch(() => null);
-    if (!bytes || run.code !== 0) {
-      throw new UserError(422, 'write_failed', 'ExifTool would not write this file, so no copy was made.', { details: notes.slice(0, 5) });
-    }
-
-    const after = await readPhoto(dir, target, signal);
-    const coords = coordinates(after.rows);
-    const failed = verifyEdits(checks, after.rows, coords, notes);
-    if (failed.length) {
-      throw new UserError(422, 'fields_rejected', 'Some changes were not accepted, so no copy was made. Fix these fields and export again.', { fields: failed });
-    }
-
-    const original = await readFile(path.join(dir, source));
-    const leftover = after.rows.filter((r) => !r.structural && !(req.keepColorProfile && r.g0 === 'ICC_Profile') && !(req.keepOrientation && r.tag === 'Orientation'));
-    return {
-      bytes,
-      json: {
-        mode: req.mode,
-        file: { extension: ext, mime: after.info.MIMEType, bytes: bytes.length },
-        changes: diffRows(before.rows, after.rows),
-        gps: coords,
-        // Location still present after an edit, e.g. inside maker notes.
-        remainingLocation: after.rows.filter((r) => r.section === 'location' && !r.derived).length,
-        remaining: req.mode === 'clean' ? leftover.map((r) => ({ label: r.label, group: r.group, value: String(r.value).slice(0, 200) })) : undefined,
-        structuralCount: after.rows.filter((r) => r.structural).length,
-        notes: notes.map((n) => n.replace(/^Warning:\s*(\[minor\]\s*)?/, '')).slice(0, 10),
-        original: { sha256: sha256(photo), unchanged: sha256(original) === sha256(photo) },
-        copy: { sha256: sha256(bytes) },
-        imageDataIdentical: before.info.imageDataHash && after.info.imageDataHash
-          ? before.info.imageDataHash === after.info.imageDataHash : null,
-      },
-    };
-  });
-}
 
 // ---- a small fixed-size job queue -------------------------------------------------
 let running = 0;
@@ -145,7 +73,8 @@ const server = http.createServer(async (req, res) => {
     if (!ext) throw errors.unsupported();
 
     release = await slot(abort.signal);
-    const result = req.url === '/read' ? await handleRead(photo, ext, abort.signal) : await handleExport(photo, ext, frame.json ?? {}, abort.signal);
+    const result = await withJob(photo, ext, (job) => (req.url === '/read'
+      ? readJob(job, ext, abort.signal) : exportJob(job, photo, ext, frame.json, abort.signal)));
     send(res, 200, { ...result.json, tool, cleanup: { tempFilesDeleted: result.tempFilesDeleted } }, result.bytes);
   } catch (err) {
     if (abort.signal.aborted) return;

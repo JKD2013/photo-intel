@@ -2,7 +2,26 @@
 
 Read, edit and strip photo metadata with the official [ExifTool](https://exiftool.org/), pinned and sandboxed.
 
-## Run it
+There are two versions. They share the same pages and the same photo code, and the tests check that they produce identical results.
+
+| | Browser-only | Server |
+|---|---|---|
+| Where ExifTool runs | In the visitor's browser, as WebAssembly | In an isolated worker on your server |
+| The photo | Never leaves the device | Is sent to your server and deleted before the reply |
+| Hosting | Any static host, such as GitHub Pages | Docker or a Linux machine |
+| First visit | Loads about 10 MB | Loads almost nothing |
+
+## Browser-only version
+
+Published at https://jkd2013.github.io/photo-intel/ by `.github/workflows/pages.yml` on every push to `main`. To switch it on, open the repository's Settings, then Pages, and set Source to "GitHub Actions".
+
+```bash
+npm ci && npm run setup && npm run build:static
+```
+
+builds it into `dist/`. It loads the same pinned ExifTool into [zeroperl](https://github.com/6over3/zeroperl-ts), with a new interpreter and in-memory file system for every run. The worker thread that handles photos gives up its network access before it sees one. Clearing, cancelling or running past the time limit ends that thread. A static host cannot send security headers, so the content policy is in the page itself and the page cannot forbid being framed.
+
+## Server version
 
 With Docker:
 
@@ -18,9 +37,9 @@ npm ci && npm run setup && npm start
 
 Then open http://127.0.0.1:8080. On macOS and Windows use Docker, because the direct sandbox needs Linux namespaces. For public use, put it behind a reverse proxy that provides HTTPS.
 
-`npm test` runs the integration tests against real processes. `npm run test:e2e` drives the app in Chromium and needs Playwright.
+`npm test` runs the integration tests against real processes. `npm run test:e2e` drives both versions in Chromium and needs Playwright. `node test/e2e.mjs https://…` checks a published browser-only copy.
 
-## How a photo is handled
+## How the server handles a photo
 
 ```
 browser ──photo + instructions──▶ web ──unix socket──▶ worker ──▶ sandboxed ExifTool
@@ -48,9 +67,11 @@ Pinned: **13.68**, checked against CPAN's SHA-256 (`exiftool.lock.json`). When t
 | Extra deletions for TIFF | `-all=` alone leaves make, model, software, dates and GeoTIFF position in a TIFF |
 | Every export is read again before it is offered | The report states what is in the file, not what was requested |
 
+The browser-only version follows the same rules, except that the browser's own WebAssembly sandbox replaces the server's.
+
 To upgrade, change `exiftool.lock.json` and run `npm run setup && npm test`.
 
-## Limits
+## Server limits
 
 | Setting | Default |
 |---|---|

@@ -1,5 +1,5 @@
 // One private directory per job, always removed before the reply is sent.
-import { chmod, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,7 +21,7 @@ export async function withJob(bytes, ext, fn) {
     await mkdir(path.join(dir, 'out'), { mode: 0o777 });
     await chmod(path.join(dir, 'out'), 0o777); // the sandbox user writes here; the parent is 0700
     await writeFile(path.join(dir, 'in', `photo.${ext}`), bytes, { mode: 0o444, flag: 'wx' });
-    result = await fn(dir);
+    result = await fn({ dir, read: (rel) => readFile(path.join(dir, rel)).catch(() => null) });
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 3 });
   }
