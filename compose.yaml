@@ -1,0 +1,40 @@
+# The worker is the only container that ever parses a photo. It has no network
+# at all; the web tier reaches it through a unix socket on a shared volume.
+x-locked-down: &locked-down
+  image: photo-intel
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+services:
+  worker:
+    <<: *locked-down
+    build: .
+    command: ["node", "worker/index.js"]
+    network_mode: none
+    environment:
+      PHOTO_INTEL_SANDBOX: container
+      PHOTO_INTEL_TMP: /work/jobs
+    tmpfs:
+      - /work:size=512m,mode=0700,uid=1000,gid=1000,noexec,nosuid,nodev
+    volumes: ["socket:/run/photo-intel"]
+    mem_limit: 2g
+    pids_limit: 128
+    cpus: 2
+
+  web:
+    <<: *locked-down
+    depends_on: [worker]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8080"
+      # Set to 1 only behind your own reverse proxy that sets X-Forwarded-For.
+      TRUST_PROXY: "0"
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["socket:/run/photo-intel"]
+    mem_limit: 512m
+    pids_limit: 64
+
+volumes:
+  socket:

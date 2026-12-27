@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PHOTO INTEL: read, edit and strip photo metadata</title>
+<meta name="description" content="See the camera, settings, dates and location stored inside a photo. Edit any of it, or export a clean copy.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#050806">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/plex-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/vendor/leaflet.css">
+<link rel="stylesheet" href="/styles.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1 class="brand">PHOTO INTEL</h1>
+  <p class="status" id="status" role="status">Ready</p>
+</header>
+
+<main id="main">
+  <section id="start" class="start" aria-labelledby="start-title">
+    <div class="drop" id="drop">
+      <h2 id="start-title" tabindex="-1">Drop a photo here<span class="cursor" aria-hidden="true"></span></h2>
+      <p>Read the camera, settings, dates and location stored inside it. Then edit any of it, or strip it out.</p>
+      <p class="pick">
+        <label class="btn primary" for="file" id="choose">Choose a photo</label>
+        <input type="file" id="file" class="visually-hidden" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.avif,.tif,.tiff,image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif,image/tiff">
+      </p>
+      <p class="quiet">JPEG, PNG, WebP, HEIC, AVIF or TIFF, up to <span id="max-size">30 MB</span>. From your device only: links are never fetched.</p>
+    </div>
+    <div id="problem" class="problem" role="alert" hidden></div>
+    <div class="handling">
+      <h2>What happens to your photo</h2>
+      <ol>
+        <li>It is sent to this server and read by <span class="tool-name">ExifTool</span>, in a sandbox with no network access.</li>
+        <li>The server's temporary copy is deleted before your results appear.</li>
+        <li>It never gets a link, and nobody else can open it. Your own file is never changed.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="working" class="working" hidden aria-labelledby="working-title">
+    <h2 id="working-title" tabindex="-1">Reading your photo<span class="cursor" aria-hidden="true"></span></h2>
+    <p id="working-name"></p>
+    <button type="button" class="btn" id="cancel">Cancel</button>
+  </section>
+
+  <section id="results" hidden aria-labelledby="file-name">
+    <div class="record">
+      <figure class="preview" id="preview"></figure>
+      <div class="facts">
+        <h2 id="file-name" tabindex="-1"></h2>
+        <p id="file-facts"></p>
+        <div class="caution" id="caution">
+          <h3>A claim, not proof</h3>
+          <p>Every date, place and camera name below is ordinary text stored in the file. Anyone can change it in seconds, and this page lets you do exactly that. That is why metadata is not reliable evidence of where or when a photo was taken.</p>
+        </div>
+        <ul id="warnings" class="warnings" hidden></ul>
+      </div>
+    </div>
+
+    <div id="report" class="report" hidden></div>
+    <p id="edit-help" class="edit-help" hidden>You are editing a copy. Change a value or remove a field, then export. Fields without an input are either calculated by ExifTool or needed to display the picture.</p>
+
+    <div class="columns">
+      <div>
+        <section class="group" data-section="device"></section>
+        <section class="group" data-section="capture"></section>
+      </div>
+      <div>
+        <section class="group" data-section="timestamps"></section>
+        <section class="group" data-section="location"></section>
+      </div>
+    </div>
+    <section class="group" data-section="other"></section>
+  </section>
+</main>
+
+<div class="bar" id="bar" hidden>
+  <p id="bar-note" class="bar-note"></p>
+  <button type="button" class="btn primary" id="edit">Edit fields</button>
+  <button type="button" class="btn primary" id="export" hidden>Export copy</button>
+  <button type="button" class="btn" id="clean">Clean copy</button>
+  <button type="button" class="btn" id="discard" hidden>Cancel</button>
+  <button type="button" class="btn danger" id="clear">Clear results</button>
+</div>
+
+<dialog id="clean-dialog" aria-labelledby="clean-title">
+  <form method="dialog">
+    <h2 id="clean-title">Make a clean copy</h2>
+    <p>Removes everything ExifTool can delete: camera, dates, location, names, comments, embedded thumbnails and colour profile. The new file is then read again to check what is left.</p>
+    <div id="clean-options">
+      <label class="check" id="opt-orientation"><input type="checkbox" id="keep-orientation"><span><b>Keep the rotation flag.</b> This photo is stored sideways or upside down and relies on it to display upright.</span></label>
+      <label class="check" id="opt-color"><input type="checkbox" id="keep-color"><span><b>Keep the colour profile.</b> Without it, colours may shift slightly. A profile can hint at the kind of device used.</span></label>
+    </div>
+    <p class="quiet">This cleans the file's metadata, not the picture. Faces, street signs and other visible details stay.</p>
+    <div class="actions">
+      <button class="btn primary" value="go">Make clean copy</button>
+      <button class="btn" value="cancel" formnovalidate>Cancel</button>
+    </div>
+  </form>
+</dialog>
+<noscript><p class="problem">PHOTO INTEL needs JavaScript to send your photo and show the results.</p></noscript>
+</body>
+</html>
